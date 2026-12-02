@@ -25,6 +25,11 @@ const FILLED = 2;
 
 /** Work budget per puzzle, counted in line solves. */
 const WORK_BUDGET_PER_PUZZLE = 200_000;
+/** Work budget for large puzzles (cells > 2500): they score 0 either way
+    (line solving fixes ~35 of ~4,000 cells, probing forces nothing), so a
+    small cap buys wall time without changing the score. */
+const WORK_BUDGET_LARGE_PUZZLE = 20_000;
+const LARGE_PUZZLE_CELLS = 2500;
 /** Probing passes per search node before falling back to branching. */
 const MAX_PROBE_PASSES = 4;
 
@@ -188,6 +193,8 @@ interface Solver {
   scratch: Scratch;
   budgetUsed: number;
   budgetExhausted: boolean;
+  /** Work budget for this puzzle (size-gated: large puzzles get the small cap). */
+  budget: number;
 }
 
 type PropStatus = 'ok' | 'solved' | 'contradiction';
@@ -208,6 +215,7 @@ function makeSolver(puzzle: Puzzle): Solver {
     scratch: makeScratch(Math.max(w, h), maxK),
     budgetUsed: 0,
     budgetExhausted: false,
+    budget: w * h > LARGE_PUZZLE_CELLS ? WORK_BUDGET_LARGE_PUZZLE : WORK_BUDGET_PER_PUZZLE,
   };
 }
 
@@ -244,7 +252,7 @@ function propagate(s: Solver): PropStatus {
     for (let r = 0; r < h; r++) {
       if (!s.rowDirty[r]) continue;
       s.rowDirty[r] = 0;
-      if (s.budgetUsed >= WORK_BUDGET_PER_PUZZLE) {
+      if (s.budgetUsed >= s.budget) {
         s.budgetExhausted = true;
         return 'ok';
       }
@@ -266,7 +274,7 @@ function propagate(s: Solver): PropStatus {
     for (let c = 0; c < w; c++) {
       if (!s.colDirty[c]) continue;
       s.colDirty[c] = 0;
-      if (s.budgetUsed >= WORK_BUDGET_PER_PUZZLE) {
+      if (s.budgetUsed >= s.budget) {
         s.budgetExhausted = true;
         return 'ok';
       }
